@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kinova Dual Console</title>
+<style>
+  :root {
+    --bg: #0e1116; --panel: #161b22; --panel2: #1c232d; --line: #2a3340;
+    --text: #e6edf3; --muted: #8b98a8; --accent: #4aa3ff;
+    --a: #4aa3ff; --b: #f0a640; --ok: #3fb950; --warn: #d29922; --bad: #f85149;
+    --radius: 10px; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 12px;
+           padding: 10px 16px; background: #0b0e13ee; border-bottom: 1px solid var(--line);
+           backdrop-filter: blur(6px); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; letter-spacing: .2px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+          background: var(--panel2); border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
+  .dot.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .spacer { flex: 1; }
+  button { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line);
+           border-radius: 8px; padding: 7px 12px; cursor: pointer; user-select: none; touch-action: none; }
+  button:hover { border-color: #3d4a5c; background: #222b37; }
+  button:active, button.held { background: #2b3747; border-color: var(--accent); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-stop { background: #3a1416; border-color: #7a2328; color: #ffb3b0; font-weight: 700; }
+  .btn-stop:hover { background: #4d1a1d; }
+  .btn-estop { background: var(--bad); border-color: #ff7b72; color: #fff; font-weight: 800; letter-spacing: .5px; }
+  .btn-estop:hover { background: #ff6a61; }
+  .btn-rec.on { background: #3a1416; border-color: var(--bad); color: #ffb3b0; }
+  main { display: grid; gap: 14px; padding: 14px 16px 40px; max-width: 1500px; margin: 0 auto;
+         grid-template-columns: 1fr 1fr; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; min-width: 0; }
+  .panel h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--muted);
+              text-transform: uppercase; letter-spacing: .8px; display: flex; align-items: center; gap: 8px; }
+  .full { grid-column: 1 / -1; }
+  .arm h2 .tag { width: 10px; height: 10px; border-radius: 3px; }
+  .arm[data-id=A] h2 .tag { background: var(--a); } .arm[data-id=B] h2 .tag { background: var(--b); }
+  .arm .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .state { font-family: var(--mono); font-size: 12px; padding: 3px 8px; border-radius: 6px; background: var(--panel2); }
+  .state.ready { color: var(--ok); } .state.fault { color: var(--bad); } .state.busy { color: var(--warn); }
+  .kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+  .kv div { background: var(--panel2); border-radius: 6px; padding: 6px 8px; }
+  .kv span { display: block; font-size: 11px; color: var(--muted); }
+  .kv b { font-family: var(--mono); font-weight: 500; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+  th { text-align: right; color: var(--muted); font-weight: 500; padding: 3px 6px; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  td { text-align: right; padding: 3px 6px; border-bottom: 1px solid #1f2630; white-space: nowrap; }
+  td.bar { width: 34%; }
+  .track { height: 6px; background: var(--panel2); border-radius: 3px; position: relative; overflow: hidden; }
+  .fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 3px; }
+  .arm[data-id=A] .fill { background: var(--a); } .arm[data-id=B] .fill { background: var(--b); }
+  tr.fault td { color: var(--bad); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row + .row { margin-top: 8px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: var(--panel2); }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.sel { background: var(--accent); color: #fff; }
+  .seg button.sel[data-v=A] { background: var(--a); } .seg button.sel[data-v=B] { background: var(--b); color: #1a1205; }
+  .seg button.sel[data-v=AB] { background: linear-gradient(90deg, var(--a), var(--b)); color: #fff; }
+  label.chk { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; cursor: pointer; }
+  input[type=range] { accent-color: var(--accent); width: 140px; }
+  input[type=text] { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line);
+                     border-radius: 8px; padding: 7px 10px; width: 160px; }
+  .coord { display: grid; grid-template-columns: auto auto 1fr; gap: 18px; align-items: start; }
+  .pad { display: grid; grid-template-columns: repeat(3, 52px); grid-auto-rows: 44px; gap: 6px; }
+  .pad button { padding: 0; font-family: var(--mono); font-size: 13px; }
+  .padlbl { font-size: 11px; color: var(--muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .6px; }
+  .jjog { display: grid; grid-template-columns: 34px 44px 44px; gap: 5px 6px; align-items: center; font-family: var(--mono); font-size: 12px; }
+  .jjog button { padding: 5px 0; }
+  .views { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  canvas { width: 100%; height: 240px; background: #0b0f14; border: 1px solid var(--line); border-radius: 8px; display: block; }
+  .wp { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--panel2); margin-top: 6px; }
+  .wp.cur { outline: 1px solid var(--accent); }
+  .wp .n { flex: 1; font-family: var(--mono); font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+  .wp button { padding: 3px 8px; font-size: 12px; }
+  .log { font-family: var(--mono); font-size: 12px; max-height: 190px; overflow: auto; }
+  .log div { padding: 2px 0; border-bottom: 1px solid #1f2630; color: var(--muted); }
+  .log div.error { color: var(--bad); }
+  .toast { position: fixed; right: 16px; bottom: 16px; background: #3a1416; border: 1px solid var(--bad); color: #ffd1ce;
+           padding: 10px 14px; border-radius: 8px; max-width: 420px; display: none; z-index: 20; }
+  .offline { opacity: .45; pointer-events: none; }
+  kbd { font-family: var(--mono); font-size: 11px; background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+  @media (max-width: 1000px) {
+    main { grid-template-columns: 1fr; }
+    .coord { grid-template-columns: 1fr; }
+    .views { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Kinova Dual Console</h1>
+  <span class="pill"><span class="dot" id="dotA"></span>Arm A <span id="ipA"></span></span>
+  <span class="pill"><span class="dot" id="dotB"></span>Arm B <span id="ipB"></span></span>
+  <span class="pill"><span class="dot" id="dotWs"></span>link</span>
+  <span class="spacer"></span>
+  <button class="btn-rec" id="recBtn" title="Log both arms' feedback to webui/recordings/*.jsonl">● Record</button>
+  <button class="btn-stop" id="stopAll" title="Space">■ STOP ALL</button>
+  <button class="btn-estop" id="estop">E-STOP</button>
+</header>
+
+<main>
+  <section class="panel arm" data-id="A"></section>
+  <section class="panel arm" data-id="B"></section>
+
+  <section class="panel full">
+    <h2>Coordinate</h2>
+    <div class="row">
+      <span class="muted">Target</span>
+      <div class="seg" id="target">
+        <button data-v="A">Arm A</button><button data-v="B">Arm B</button><button data-v="AB" class="sel">Both</button>
+      </div>
+      <label class="chk" title="When driving both arms, Arm B moves as a mirror image across its XZ plane (Y and Rx/Rz flipped)">
+        <input type="checkbox" id="mirror"> Mirror B</label>
+      <span class="muted">Frame</span>
+      <div class="seg" id="frame"><button data-v="base" class="sel">Base</button><button data-v="tool">Tool</button></div>
+      <span class="muted">Linear <b id="linV"></b></span><input type="range" id="lin" min="0.01" max="0.15" step="0.01" value="0.05">
+      <span class="muted">Joint <b id="jointV"></b></span><input type="range" id="jspd" min="2" max="40" step="1" value="15">
+    </div>
+    <div class="coord" style="margin-top:14px">
+      <div>
+        <div class="padlbl">Translate (hold)</div>
+        <div class="pad" id="padT"></div>
+        <div class="padlbl" style="margin-top:10px">Rotate (hold)</div>
+        <div class="pad" id="padR"></div>
+      </div>
+      <div>
+        <div class="padlbl">Joint jog (hold)</div>
+        <div class="jjog" id="jjog"></div>
+      </div>
+      <div>
+        <div class="padlbl">Gripper</div>
+        <div class="row">
+          <button data-grip="0">Open</button>
+          <input type="range" id="grip" min="0" max="1" step="0.05" value="0">
+          <button data-grip="1">Close</button>
+        </div>
+        <div class="padlbl" style="margin-top:14px">Actions</div>
+        <div class="row">
+          <button id="homeBtn">Home</button>
+          <button id="clearBtn">Clear faults</button>
+          <button id="copyAB" title="Move Arm B to Arm A's joint angles">Copy A → B</button>
+          <button id="copyBA" title="Move Arm A to Arm B's joint angles">Copy B → A</button>
+        </div>
+        <p class="muted" style="margin-top:12px">Jogs stop automatically when you release the button or leave the window.
+          <kbd>Space</kbd> stops everything. Speeds are capped server-side (0.15 m/s, 40 °/s).</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Workspace <span class="muted" style="text-transform:none;letter-spacing:0">tool positions, each in its own base frame</span></h2>
+    <div class="views"><canvas id="topView"></canvas><canvas id="sideView"></canvas></div>
+  </section>
+
+  <section class="panel">
+    <h2>Waypoints &amp; sequence</h2>
+    <div class="row">
+      <input type="text" id="wpName" placeholder="name (optional)">
+      <button id="wpSave" title="Snapshot joint angles + gripper of the target arm(s)">Save pose</button>
+    </div>
+    <div class="row">
+      <button id="seqRun">▶ Run sequence</button>
+      <label class="chk"><input type="checkbox" id="seqLoop"> loop</label>
+      <button id="seqStop">Stop</button>
+      <span class="muted" id="seqStatus"></span>
+    </div>
+    <div id="wpList"></div>
+  </section>
+
+  <section class="panel full">
+    <h2>Events</h2>
+    <div class="log" id="log"></div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const ARM_IDS = ['A', 'B'];
+let ws, state = null, target = ['A', 'B'], frame = 'base';
+const trails = { A: [], B: [] };
+
+// ---------- websocket ----------
+function connect() {
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  ws.onopen = () => $('#dotWs').classList.add('on');
+  ws.onclose = () => { $('#dotWs').classList.remove('on'); setTimeout(connect, 1000); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'state') { state = m; render(); }
+    else if (m.type === 'error') toast(m.msg);
+  };
+}
+function send(cmd, extra = {}) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ cmd, targets: target, ...extra }));
+}
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 4000);
+}
+
+// ---------- arm panels ----------
+const fmt = (v, d = 1) => v == null ? '–' : Number(v).toFixed(d);
+const wrap180 = a => ((a + 180) % 360 + 360) % 360 - 180;
+
+function buildArm(id) {
+  const el = document.querySelector(`.arm[data-id=${id}]`);
+  el.innerHTML = `
+    <h2><span class="tag"></span>Arm ${id} <span class="muted" style="text-transform:none" data-f="ip"></span></h2>
+    <div class="head">
+      <span class="state" data-f="state">offline</span>
+      <div class="row">
+        <button data-a="home">Home</button><button data-a="stop">Stop</button>
+        <button data-a="clear_faults">Clear</button>
+        <button data-a="open">Open</button><button data-a="close">Close</button>
+      </div>
+    </div>
+    <div class="body">
+      <div class="kv">
+        <div><span>X (m)</span><b data-f="x"></b></div><div><span>Y (m)</span><b data-f="y"></b></div><div><span>Z (m)</span><b data-f="z"></b></div>
+        <div><span>θx (°)</span><b data-f="tx"></b></div><div><span>θy (°)</span><b data-f="ty"></b></div><div><span>θz (°)</span><b data-f="tz"></b></div>
+        <div><span>Gripper</span><b data-f="grip"></b></div><div><span>Power</span><b data-f="pwr"></b></div><div><span>CPU temp</span><b data-f="cpu"></b></div>
+      </div>
+      <table><thead><tr><th>Joint</th><th>Angle °</th><th></th><th>Vel °/s</th><th>Torque Nm</th><th>Temp °C</th></tr></thead>
+      <tbody data-f="joints"></tbody></table>
+    </div>`;
+  el.querySelectorAll('button[data-a]').forEach(b => b.onclick = () => {
+    const a = b.dataset.a, t = { targets: [id] };
+    if (a === 'open') send('gripper', { ...t, value: 0 });
+    else if (a === 'close') send('gripper', { ...t, value: 1 });
+    else send(a, t);
+  });
+}
+
+function renderArm(id, s) {
+  const el = document.querySelector(`.arm[data-id=${id}]`);
+  const f = k => el.querySelector(`[data-f=${k}]`);
+  $('#dot' + id).classList.toggle('on', s.connected);
+  $('#ip' + id).textContent = s.ip;
+  f('ip').textContent = s.ip;
+  el.querySelector('.body').classList.toggle('offline', !s.connected);
+  const st = f('state');
+  if (!s.connected || !s.fb) { st.textContent = s.error ? 'offline · ' + s.error.slice(0, 60) : 'connecting…'; st.className = 'state fault'; return; }
+  const fb = s.fb;
+  const busy = fb.action_running || fb.joints.some(j => Math.abs(j.vel) > 0.5);
+  st.textContent = fb.state + (fb.faults ? ' · FAULT' : '') + (busy ? ' · moving' : '');
+  st.className = 'state ' + (fb.faults || fb.state.includes('FAULT') ? 'fault' : busy ? 'busy' : 'ready');
+  const [x, y, z, tx, ty, tz] = fb.tool;
+  f('x').textContent = fmt(x, 3); f('y').textContent = fmt(y, 3); f('z').textContent = fmt(z, 3);
+  f('tx').textContent = fmt(tx); f('ty').textContent = fmt(ty); f('tz').textContent = fmt(tz);
+  f('grip').textContent = fb.gripper == null ? 'none' : fmt(fb.gripper, 0) + ' %';
+  f('pwr').textContent = `${fmt(fb.voltage)} V ${fmt(fb.current, 2)} A`;
+  f('cpu').textContent = fmt(fb.temp_cpu) + ' °C';
+  f('joints').innerHTML = fb.joints.map((j, i) => {
+    const a = wrap180(j.pos), pct = (a + 180) / 3.6;
+    return `<tr class="${j.fault ? 'fault' : ''}"><td>J${i + 1}</td><td>${fmt(a)}</td>
+      <td class="bar"><div class="track"><div class="fill" style="left:${Math.min(pct, 50)}%;width:${Math.abs(pct - 50)}%"></div></div></td>
+      <td>${fmt(j.vel)}</td><td>${fmt(j.torque, 2)}</td><td>${fmt(j.temp, 0)}</td></tr>`;
+  }).join('');
+  trails[id].push([x, y, z]); if (trails[id].length > 300) trails[id].shift();
+}
+
+// ---------- coordination controls ----------
+function seg(id, cb) {
+  const el = $(id);
+  el.querySelectorAll('button').forEach(b => b.onclick = () => {
+    el.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); cb(b.dataset.v);
+  });
+}
+seg('#target', v => target = v === 'AB' ? ['A', 'B'] : [v]);
+seg('#frame', v => frame = v);
+const lin = $('#lin'), jspd = $('#jspd');
+const showSpeeds = () => { $('#linV').textContent = lin.value + ' m/s'; $('#jointV').textContent = jspd.value + ' °/s'; };
+lin.oninput = jspd.oninput = showSpeeds; showSpeeds();
+
+// Hold-to-jog: resend every 100 ms (server watchdog stops after 350 ms of silence).
+let jogTimer = null, jogBtn = null;
+function startJog(btn, fn) {
+  stopJog(false); jogBtn = btn; btn.classList.add('held'); fn(); jogTimer = setInterval(fn, 100);
+}
+function stopJog(sendStop = true) {
+  if (jogTimer) { clearInterval(jogTimer); jogTimer = null; if (sendStop) send('stop'); }
+  if (jogBtn) { jogBtn.classList.remove('held'); jogBtn = null; }
+}
+function holdable(btn, fn) {
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); btn.setPointerCapture(e.pointerId); startJog(btn, fn); });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => btn.addEventListener(ev, () => stopJog()));
+}
+window.addEventListener('blur', () => stopJog());
+document.addEventListener('visibilitychange', () => document.hidden && stopJog());
+
+function buildPad(el, labels, kind) {
+  // layout: [ , +b, ], [-a, , +a], [ , -b, ] plus third axis in corners
+  const cells = [
+    [labels[2] + '+', 2, 1], [labels[1] + '+', 1, 1], [labels[2] + '−', 2, -1],
+    [labels[0] + '−', 0, -1], ['', null], [labels[0] + '+', 0, 1],
+    ['', null], [labels[1] + '−', 1, -1], ['', null],
+  ];
+  cells.forEach(([txt, axis, dir]) => {
+    const b = document.createElement('button');
+    if (axis === null || axis === undefined) { b.style.visibility = 'hidden'; el.appendChild(b); return; }
+    b.textContent = txt;
+    holdable(b, () => {
+      const l = [0, 0, 0], a = [0, 0, 0];
+      if (kind === 'lin') l[axis] = dir * parseFloat(lin.value);
+      else a[axis] = dir * parseFloat(jspd.value);
+      send('jog_twist', { lin: l, ang: a, frame, mirror: $('#mirror').checked });
+    });
+    el.appendChild(b);
+  });
+}
+buildPad($('#padT'), ['X', 'Y', 'Z'], 'lin');
+buildPad($('#padR'), ['Rx', 'Ry', 'Rz'], 'ang');
+
+function buildJointJog(n) {
+  const el = $('#jjog'); if (el.dataset.n == n) return; el.dataset.n = n; el.innerHTML = '';
+  for (let i = 0; i < n; i++) {
+    const l = document.createElement('span'); l.textContent = 'J' + (i + 1); el.appendChild(l);
+    [-1, 1].forEach(d => {
+      const b = document.createElement('button'); b.textContent = d < 0 ? '−' : '+';
+      holdable(b, () => send('jog_joint', { joint: i, speed: d * parseFloat(jspd.value) }));
+      el.appendChild(b);
+    });
+  }
+}
+buildJointJog(6);
+
+document.querySelectorAll('button[data-grip]').forEach(b => b.onclick = () => {
+  $('#grip').value = b.dataset.grip; send('gripper', { value: parseFloat(b.dataset.grip) });
+});
+$('#grip').onchange = e => send('gripper', { value: parseFloat(e.target.value) });
+$('#homeBtn').onclick = () => send('home');
+$('#clearBtn').onclick = () => send('clear_faults');
+$('#copyAB').onclick = () => send('copy_joints', { src: 'A', dst: 'B', speed: +jspd.value });
+$('#copyBA').onclick = () => send('copy_joints', { src: 'B', dst: 'A', speed: +jspd.value });
+$('#stopAll').onclick = () => { stopJog(false); send('stop', { targets: ARM_IDS }); };
+$('#estop').onclick = () => { stopJog(false); send('estop', { targets: ARM_IDS }); };
+$('#recBtn').onclick = () => send(state?.recording?.active ? 'record_stop' : 'record_start');
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' && e.target.tagName !== 'INPUT') { e.preventDefault(); $('#stopAll').click(); }
+});
+
+// ---------- waypoints ----------
+$('#wpSave').onclick = () => { send('waypoint_save', { name: $('#wpName').value }); $('#wpName').value = ''; };
+$('#seqRun').onclick = () => send('sequence_run', { loop: $('#seqLoop').checked, speed: +jspd.value });
+$('#seqStop').onclick = () => send('sequence_stop');
+function renderWaypoints() {
+  const wps = state.waypoints, seq = state.sequence;
+  const key = JSON.stringify([wps, seq.step]);
+  if (renderWaypoints.key === key) return; renderWaypoints.key = key;
+  $('#seqStatus').textContent = seq.running ? `step ${seq.step + 1}/${seq.total}${seq.loop ? ' (loop)' : ''}` : '';
+  $('#wpList').innerHTML = wps.length ? '' : '<p class="muted">No poses yet. Move the arms, then “Save pose”. Each pose stores both arms, so a sequence plays them in sync.</p>';
+  wps.forEach((w, i) => {
+    const d = document.createElement('div'); d.className = 'wp' + (seq.running && seq.step === i ? ' cur' : '');
+    const arms = Object.keys(w.joints).join('+');
+    d.innerHTML = `<span class="muted">${i + 1}</span><span class="n"></span><span class="muted">${arms}</span>
+      <button data-x="go">Go</button><button data-x="up">↑</button><button data-x="down">↓</button><button data-x="del">✕</button>`;
+    d.querySelector('.n').textContent = w.name;
+    d.querySelectorAll('button').forEach(b => b.onclick = () => {
+      const x = b.dataset.x;
+      if (x === 'go') send('waypoint_goto', { name: w.name, speed: +jspd.value });
+      if (x === 'up' || x === 'down') send('waypoint_move', { name: w.name, delta: x === 'up' ? -1 : 1 });
+      if (x === 'del' && confirm(`Delete ${w.name}?`)) send('waypoint_delete', { name: w.name });
+    });
+    $('#wpList').appendChild(d);
+  });
+}
+
+// ---------- workspace views ----------
+function drawView(canvas, ax, ay, label, range) {
+  const dpr = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== w * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+  const g = canvas.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const s = Math.min(w, h) / (2 * range), cx = w / 2, cy = ay === 2 ? h - 20 : h / 2;
+  const P = p => [cx + p[ax] * s, cy - p[ay] * s];
+  g.strokeStyle = '#1d2530'; g.lineWidth = 1;
+  for (let r = 0.25; r <= range + 1e-6; r += 0.25) {
+    if (ay === 2) { g.beginPath(); g.moveTo(0, cy - r * s); g.lineTo(w, cy - r * s); g.stroke(); }
+    else { g.beginPath(); g.arc(cx, cy, r * s, 0, 7); g.stroke(); }
+  }
+  g.strokeStyle = '#2a3340'; g.beginPath(); g.moveTo(0, cy); g.lineTo(w, cy); g.moveTo(cx, 0); g.lineTo(cx, h); g.stroke();
+  g.fillStyle = '#8b98a8'; g.font = '11px system-ui'; g.fillText(label, 8, 14);
+  g.fillStyle = '#3d4a5c'; g.fillRect(cx - 5, cy - 5, 10, 10);
+  ARM_IDS.forEach(id => {
+    const col = getComputedStyle(document.documentElement).getPropertyValue(id === 'A' ? '--a' : '--b');
+    const t = trails[id]; if (!t.length) return;
+    g.strokeStyle = col; g.globalAlpha = .45; g.beginPath();
+    t.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+    g.globalAlpha = 1; const [x, y] = P(t[t.length - 1]);
+    g.fillStyle = col; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill();
+    g.fillStyle = '#0b0f14'; g.font = 'bold 9px system-ui'; g.fillText(id, x - 3, y + 3);
+  });
+}
+
+// ---------- main render ----------
+function render() {
+  ARM_IDS.forEach(id => renderArm(id, state.arms[id]));
+  const n = state.arms.A.n_joints || state.arms.B.n_joints; if (n) buildJointJog(n);
+  renderWaypoints();
+  const rec = state.recording; $('#recBtn').classList.toggle('on', rec.active);
+  $('#recBtn').textContent = rec.active ? `■ Recording (${rec.rows})` : '● Record';
+  const key = JSON.stringify(state.events.map(e => e.t));
+  if (render.logKey !== key) {
+    render.logKey = key;
+    $('#log').innerHTML = state.events.map(e =>
+      `<div class="${e.level}">${new Date(e.t * 1000).toLocaleTimeString()}  ${e.msg.replace(/</g, '&lt;')}</div>`).join('');
+  }
+}
+function frameLoop() {
+  drawView($('#topView'), 0, 1, 'Top (X→, Y↑)', 1.0);
+  drawView($('#sideView'), 0, 2, 'Side (X→, Z↑)', 1.1);
+  requestAnimationFrame(frameLoop);
+}
+
+ARM_IDS.forEach(buildArm);
+connect();
+frameLoop();
+</script>
+</body>
+</html>
